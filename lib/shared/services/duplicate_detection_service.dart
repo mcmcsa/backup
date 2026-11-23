@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/work_request_model.dart';
 import '../models/duplicate_match_model.dart';
@@ -94,11 +95,59 @@ class DuplicateDetectionService {
     required String reporterId,
     required String reporterName,
   }) async {
-    await _db.from('request_reporters').upsert({
-      'work_request_id': workRequestId,
-      'reporter_id': reporterId,
-      'reporter_name': reporterName,
-    }, onConflict: 'work_request_id,reporter_id');
+    try {
+      final currentUid = _db.auth.currentUser?.id;
+      final effectiveUserId = (currentUid != null && currentUid.isNotEmpty)
+          ? currentUid
+          : reporterId;
+
+      final cleanName = reporterName.trim().isNotEmpty
+          ? reporterName.trim()
+          : (_db.auth.currentUser?.userMetadata?['name']?.toString() ?? 'Co-Reporter');
+
+      // Use ignoreDuplicates: true to perform DO NOTHING on conflict,
+      // avoiding RLS UPDATE policy errors and duplicate key crashes.
+      await _db.from('request_reporters').upsert({
+        'work_request_id': workRequestId,
+        'reporter_id': effectiveUserId,
+        'reporter_name': cleanName,
+      }, onConflict: 'work_request_id,reporter_id', ignoreDuplicates: true);
+    } catch (e) {
+      debugPrint('[DuplicateDetectionService] joinRequest error: $e');
+      final errStr = e.toString().toLowerCase();
+      // If already joined (duplicate key / unique constraint), consider it success
+      if (errStr.contains('duplicate') ||
+          errStr.contains('unique') ||
+          errStr.contains('23505')) {
+        return;
+      }
+
+      // Fallback simple insert if upsert encounters any table-level quirks
+      try {
+        final currentUid = _db.auth.currentUser?.id;
+        final effectiveUserId = (currentUid != null && currentUid.isNotEmpty)
+            ? currentUid
+            : reporterId;
+        final cleanName = reporterName.trim().isNotEmpty
+            ? reporterName.trim()
+            : 'Co-Reporter';
+
+        await _db.from('request_reporters').insert({
+          'work_request_id': workRequestId,
+          'reporter_id': effectiveUserId,
+          'reporter_name': cleanName,
+        });
+      } catch (innerError) {
+        debugPrint('[DuplicateDetectionService] fallback insert error: $innerError');
+        final innerStr = innerError.toString().toLowerCase();
+        if (innerStr.contains('duplicate') ||
+            innerStr.contains('unique') ||
+            innerStr.contains('23505')) {
+          return;
+        }
+        rethrow;
+      }
+    }
   }
 
   /// Fetches all requests flagged as potential duplicates (for admin view).

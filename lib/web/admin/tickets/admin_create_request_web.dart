@@ -306,6 +306,7 @@ class _AdminCreateRequestWebState extends State<AdminCreateRequestWeb> {
         }
 
         if (result.choice == DuplicateDialogChoice.viewExisting) {
+          setState(() => _isSubmitting = false);
           if (widget.onBack != null) {
             widget.onBack!();
           } else {
@@ -315,26 +316,45 @@ class _AdminCreateRequestWebState extends State<AdminCreateRequestWeb> {
         }
 
         if (result.choice == DuplicateDialogChoice.joinExisting) {
-          final authService = context.read<AuthService>();
-          final user = authService.currentUser;
-          if (user != null) {
-            await DuplicateDetectionService.joinRequest(
-              workRequestId: result.selectedRequest!.id,
-              reporterId: user.id,
-              reporterName: _fullNameController.text.trim(),
-            );
-          }
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('You have been added as a co-reporter to the existing request.'),
-                backgroundColor: Color(0xFF22C55E),
-              ),
-            );
-            if (widget.onBack != null) {
-              widget.onBack!();
-            } else {
-              context.go('/admin/dashboard');
+          try {
+            final authService = context.read<AuthService>();
+            final user = authService.currentUser;
+            final reporterId = user?.id;
+            final reporterName = _fullNameController.text.trim().isNotEmpty
+                ? _fullNameController.text.trim()
+                : (user?.name ?? 'Co-Reporter');
+
+            if (reporterId != null && reporterId.isNotEmpty) {
+              await DuplicateDetectionService.joinRequest(
+                workRequestId: result.selectedRequest!.id,
+                reporterId: reporterId,
+                reporterName: reporterName,
+              );
+            }
+            if (mounted) {
+              setState(() => _isSubmitting = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('You have been added as a co-reporter to the existing request.'),
+                  backgroundColor: Color(0xFF22C55E),
+                ),
+              );
+              if (widget.onBack != null) {
+                widget.onBack!();
+              } else {
+                context.go('/admin/dashboard');
+              }
+            }
+          } catch (e) {
+            debugPrint('Error joining existing request: $e');
+            if (mounted) {
+              setState(() => _isSubmitting = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Failed to join request: $e'),
+                  backgroundColor: Colors.red,
+                ),
+              );
             }
           }
           return;

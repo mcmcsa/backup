@@ -439,23 +439,43 @@ class _WorkRequestFormPageState extends State<WorkRequestFormPage> {
           }
 
           if (result.choice == DuplicateDialogChoice.joinExisting) {
-            final authUser = Supabase.instance.client.auth.currentUser;
-            if (authUser != null) {
-              await DuplicateDetectionService.joinRequest(
-                workRequestId: result.selectedRequest!.id,
-                reporterId: authUser.id,
-                reporterName: _fullNameController.text.trim(),
-              );
-            }
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                      'You have been added as a co-reporter to the existing request.'),
-                  backgroundColor: Color(0xFF22C55E),
-                ),
-              );
-              Navigator.pop(context);
+            try {
+              final authUser = Supabase.instance.client.auth.currentUser;
+              final user = context.read<AuthService>().currentUser;
+              final reporterId = authUser?.id ?? user?.id;
+              final reporterName = _fullNameController.text.trim().isNotEmpty
+                  ? _fullNameController.text.trim()
+                  : (user?.name ?? authUser?.userMetadata?['name']?.toString() ?? 'Co-Reporter');
+
+              if (reporterId != null && reporterId.isNotEmpty) {
+                await DuplicateDetectionService.joinRequest(
+                  workRequestId: result.selectedRequest!.id,
+                  reporterId: reporterId,
+                  reporterName: reporterName,
+                );
+              }
+              if (mounted) {
+                setState(() => _isSubmitting = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                        'You have been added as a co-reporter to the existing request.'),
+                    backgroundColor: Color(0xFF22C55E),
+                  ),
+                );
+                Navigator.pop(context);
+              }
+            } catch (e) {
+              debugPrint('Error joining existing request: $e');
+              if (mounted) {
+                setState(() => _isSubmitting = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to join request: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
             }
             return;
           }

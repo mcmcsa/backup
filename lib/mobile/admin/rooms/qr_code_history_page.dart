@@ -47,50 +47,69 @@ class _QRCodeHistoryPageState extends State<QRCodeHistoryPage> {
             : 'Room QR';
 
     return pw.Container(
-      width: 240,
-      margin: const pw.EdgeInsets.only(bottom: 18),
-      padding: const pw.EdgeInsets.all(14),
+      height: 200,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: PdfColors.grey300),
-        borderRadius: pw.BorderRadius.circular(10),
+        color: PdfColors.white,
+        border: pw.Border.all(color: PdfColors.grey400, width: 1.2),
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
       ),
       child: pw.Column(
+        mainAxisAlignment: pw.MainAxisAlignment.center,
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
           pw.Text(
             roomLabel,
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            style: pw.TextStyle(
+              fontSize: 15,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.black,
+            ),
             textAlign: pw.TextAlign.center,
+            maxLines: 1,
           ),
-          if ((qr.roomId ?? '').isNotEmpty) ...[
-            pw.SizedBox(height: 4),
-            pw.Text(
-              'ID: ${qr.roomId}',
-              style: const pw.TextStyle(fontSize: 10),
-            ),
-          ],
-          if ((qr.building ?? '').isNotEmpty || (qr.department ?? '').isNotEmpty) ...[
-            pw.SizedBox(height: 4),
-            pw.Text(
-              [
-                if ((qr.building ?? '').isNotEmpty) qr.building!,
-                if ((qr.department ?? '').isNotEmpty) qr.department!,
-              ].join(' • '),
-              style: const pw.TextStyle(fontSize: 10),
-              textAlign: pw.TextAlign.center,
-            ),
-          ],
-          pw.SizedBox(height: 12),
-          pw.BarcodeWidget(
-            barcode: pw.Barcode.qrCode(),
-            data: qr.qrCodeValue,
-            width: 135,
-            height: 135,
-          ),
-          pw.SizedBox(height: 10),
+          pw.SizedBox(height: 2),
           pw.Text(
-            'Created: ${_formatDate(qr.createdAt)}',
-            style: const pw.TextStyle(fontSize: 9),
+            [
+              if ((qr.building ?? '').isNotEmpty) qr.building!,
+              if ((qr.department ?? '').isNotEmpty) qr.department!,
+            ].join(' - ').isEmpty
+                ? ((qr.roomId ?? '').isNotEmpty ? 'ID: ${qr.roomId}' : 'Campus Facility')
+                : [
+                    if ((qr.building ?? '').isNotEmpty) qr.building!,
+                    if ((qr.department ?? '').isNotEmpty) qr.department!,
+                  ].join(' - '),
+            style: const pw.TextStyle(
+              fontSize: 10,
+              color: PdfColors.grey700,
+            ),
+            textAlign: pw.TextAlign.center,
+            maxLines: 1,
+          ),
+          pw.SizedBox(height: 6),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(5),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.white,
+              border: pw.Border.all(color: PdfColors.grey300, width: 1),
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+            ),
+            child: pw.BarcodeWidget(
+              barcode: pw.Barcode.qrCode(),
+              data: qr.qrCodeValue,
+              width: 112,
+              height: 112,
+            ),
+          ),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            'Scan for Maintenance Request',
+            style: pw.TextStyle(
+              fontSize: 8.5,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.teal800,
+            ),
+            textAlign: pw.TextAlign.center,
           ),
         ],
       ),
@@ -174,34 +193,90 @@ class _QRCodeHistoryPageState extends State<QRCodeHistoryPage> {
     try {
       final doc = pw.Document();
 
-      doc.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(24),
-          build: (context) => [
-            pw.Text(
-              'QR Code History',
-              style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 6),
-            pw.Text(
-              '${printableHistory.length} QR code${printableHistory.length == 1 ? '' : 's'} from this page',
-              style: const pw.TextStyle(fontSize: 11),
-            ),
-            pw.SizedBox(height: 18),
-            pw.Wrap(
-              spacing: 14,
-              runSpacing: 14,
-              alignment: pw.WrapAlignment.start,
-              children: printableHistory.map(_buildPrintableQrCard).toList(),
-            ),
-          ],
-        ),
+      // Long Bond Paper size: 8.5 inches x 13.0 inches (Philippine Folio)
+      // Content is adjusted towards the top with safe clearance at the bottom
+      // so physical desktop printers never clip or cut off the bottom QR codes.
+      const longBondFormat = PdfPageFormat(
+        8.5 * PdfPageFormat.inch,
+        13.0 * PdfPageFormat.inch,
+        marginTop: 0.35 * PdfPageFormat.inch,
+        marginBottom: 0.65 * PdfPageFormat.inch,
+        marginLeft: 0.4 * PdfPageFormat.inch,
+        marginRight: 0.4 * PdfPageFormat.inch,
       );
+
+      const qrPerPage = 6;
+      final totalPages = (printableHistory.length / qrPerPage).ceil();
+
+      for (var pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+        final startIdx = pageIdx * qrPerPage;
+        final chunk = printableHistory.sublist(
+          startIdx,
+          (startIdx + qrPerPage).clamp(0, printableHistory.length),
+        );
+
+        doc.addPage(
+          pw.Page(
+            pageFormat: longBondFormat,
+            build: (context) {
+              return pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text(
+                        'PSU Maintenance System - Room QR Codes',
+                        style: pw.TextStyle(
+                          fontSize: 10,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.teal900,
+                        ),
+                      ),
+                      pw.Text(
+                        'Page ${pageIdx + 1} of $totalPages (${printableHistory.length} QR codes)',
+                        style: const pw.TextStyle(
+                          fontSize: 9,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Divider(color: PdfColors.grey400, thickness: 0.8),
+                  pw.SizedBox(height: 8),
+                  for (var r = 0; r < 3; r++) ...[
+                    if (r * 2 < chunk.length) ...[
+                      pw.Row(
+                        children: [
+                          pw.Expanded(
+                            child: _buildPrintableQrCard(chunk[r * 2]),
+                          ),
+                          pw.SizedBox(width: 14),
+                          if (r * 2 + 1 < chunk.length) ...[
+                            pw.Expanded(
+                              child: _buildPrintableQrCard(chunk[r * 2 + 1]),
+                            ),
+                          ] else ...[
+                            pw.Expanded(child: pw.SizedBox()),
+                          ],
+                        ],
+                      ),
+                      if (r < 2 && (r + 1) * 2 < chunk.length)
+                        pw.SizedBox(height: 10),
+                    ],
+                  ],
+                ],
+              );
+            },
+          ),
+        );
+      }
 
       await Printing.layoutPdf(
         onLayout: (_) async => doc.save(),
-        name: 'All_Room_QR_Codes.pdf',
+        name: 'All_Room_QR_Codes_LongBond.pdf',
+        format: longBondFormat,
       );
     } catch (e) {
       if (!mounted) return;

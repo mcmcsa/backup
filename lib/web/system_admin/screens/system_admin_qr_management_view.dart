@@ -262,12 +262,14 @@ class _SystemAdminQrManagementViewState
       return;
     }
 
-    // Long Bond Paper size: 8.5 inches x 13.0 inches
+    // Long Bond Paper size: 8.5 inches x 13.0 inches (Philippine Folio)
+    // Content is adjusted towards the top with safe clearance at the bottom
+    // so physical desktop printers never clip or cut off the bottom QR codes.
     const longBondFormat = PdfPageFormat(
       8.5 * PdfPageFormat.inch,
       13.0 * PdfPageFormat.inch,
-      marginTop: 0.4 * PdfPageFormat.inch,
-      marginBottom: 0.4 * PdfPageFormat.inch,
+      marginTop: 0.35 * PdfPageFormat.inch,
+      marginBottom: 0.65 * PdfPageFormat.inch,
       marginLeft: 0.4 * PdfPageFormat.inch,
       marginRight: 0.4 * PdfPageFormat.inch,
     );
@@ -292,7 +294,7 @@ class _SystemAdminQrManagementViewState
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
-                      'PSU Maintenance System - Room QR Codes (Long Bond Paper)',
+                      'PSU Maintenance System - Room QR Codes',
                       style: pw.TextStyle(
                           fontSize: 10,
                           fontWeight: pw.FontWeight.bold,
@@ -305,25 +307,21 @@ class _SystemAdminQrManagementViewState
                     ),
                   ],
                 ),
-                pw.SizedBox(height: 6),
+                pw.SizedBox(height: 4),
                 pw.Divider(color: PdfColors.grey400, thickness: 0.8),
-                pw.SizedBox(height: 10),
+                pw.SizedBox(height: 8),
 
-                // 3 Rows x 2 Columns Grid (6 QR Codes Per Page)
+                // 3 Rows x 2 Columns Grid (6 QR Codes Per Page, aligned to top)
                 for (var r = 0; r < 3; r++) ...[
-                  pw.Expanded(
-                    child: pw.Row(
+                  if (r * 2 < chunk.length) ...[
+                    pw.Row(
                       children: [
-                        if (r * 2 < chunk.length) ...[
-                          pw.Expanded(
-                            child: _buildPdfQrCard(
-                              chunk[r * 2],
-                              _roomsMap[chunk[r * 2].roomId],
-                            ),
+                        pw.Expanded(
+                          child: _buildPdfQrCard(
+                            chunk[r * 2],
+                            _roomsMap[chunk[r * 2].roomId],
                           ),
-                        ] else ...[
-                          pw.Expanded(child: pw.SizedBox()),
-                        ],
+                        ),
                         pw.SizedBox(width: 14),
                         if (r * 2 + 1 < chunk.length) ...[
                           pw.Expanded(
@@ -337,8 +335,9 @@ class _SystemAdminQrManagementViewState
                         ],
                       ],
                     ),
-                  ),
-                  if (r < 2) pw.SizedBox(height: 14),
+                    if (r < 2 && (r + 1) * 2 < chunk.length)
+                      pw.SizedBox(height: 10),
+                  ],
                 ],
               ],
             );
@@ -350,16 +349,18 @@ class _SystemAdminQrManagementViewState
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => doc.save(),
       name: 'PSU_Room_QR_Codes_LongBond',
+      format: longBondFormat,
     );
   }
 
   pw.Widget _buildPdfQrCard(QRCodeHistory qr, Room? room) {
     return pw.Container(
-      padding: const pw.EdgeInsets.all(12),
+      height: 200,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: pw.BoxDecoration(
         color: PdfColors.white,
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(10)),
-        border: pw.Border.all(color: PdfColors.grey400, width: 1.5),
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+        border: pw.Border.all(color: PdfColors.grey400, width: 1.2),
       ),
       child: pw.Column(
         mainAxisAlignment: pw.MainAxisAlignment.center,
@@ -368,26 +369,26 @@ class _SystemAdminQrManagementViewState
           pw.Text(
             room?.code ?? 'Unknown Room',
             style: pw.TextStyle(
-              fontSize: 18,
+              fontSize: 15,
               fontWeight: pw.FontWeight.bold,
               color: PdfColors.black,
             ),
             textAlign: pw.TextAlign.center,
             maxLines: 1,
           ),
-          pw.SizedBox(height: 3),
+          pw.SizedBox(height: 2),
           pw.Text(
             room?.building ?? 'Campus Facility',
             style: const pw.TextStyle(
-              fontSize: 11,
+              fontSize: 10,
               color: PdfColors.grey700,
             ),
             textAlign: pw.TextAlign.center,
             maxLines: 1,
           ),
-          pw.SizedBox(height: 10),
+          pw.SizedBox(height: 6),
           pw.Container(
-            padding: const pw.EdgeInsets.all(6),
+            padding: const pw.EdgeInsets.all(5),
             decoration: pw.BoxDecoration(
               color: PdfColors.white,
               border: pw.Border.all(color: PdfColors.grey300, width: 1),
@@ -396,15 +397,15 @@ class _SystemAdminQrManagementViewState
             child: pw.BarcodeWidget(
               data: qr.qrCodeValue,
               barcode: pw.Barcode.qrCode(),
-              width: 125,
-              height: 125,
+              width: 112,
+              height: 112,
             ),
           ),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 6),
           pw.Text(
             'Scan for Maintenance Request',
             style: pw.TextStyle(
-              fontSize: 9,
+              fontSize: 8.5,
               fontWeight: pw.FontWeight.bold,
               color: PdfColors.teal800,
             ),
